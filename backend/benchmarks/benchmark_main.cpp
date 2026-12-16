@@ -13,7 +13,8 @@
 #include "recommendation/RouteCandidateGenerator.hpp"
 #include "recommendation/RecommendationEngine.hpp"
 
-// using namespace smart_mobility;
+#include "RouteTargets.hpp"
+#include "utils/Logger.hpp"
 
 struct BenchmarkResult {
     double averageMs{0};
@@ -31,10 +32,10 @@ BenchmarkResult runBenchmark(int warmupRuns, int measuredRuns, const std::functi
     times.reserve(measuredRuns);
     
     for (int i = 0; i < measuredRuns; ++i) {
-        auto start = std::chrono::high_resolution_clock::now();
+        auto start = std::chrono::steady_clock::now();
         fn();
-        auto end = std::chrono::high_resolution_clock::now();
-        times.push_back(std::chrono::duration_cast<std::chrono::microseconds>(end - start).count() / 1000.0);
+        auto end = std::chrono::steady_clock::now();
+        times.push_back(std::chrono::duration<double, std::milli>(end - start).count());
     }
     
     std::sort(times.begin(), times.end());
@@ -61,7 +62,8 @@ void printResult(const std::string& name, const BenchmarkResult& res) {
 }
 
 int main(int argc, char** argv) {
-    std::string pbfFile = "../../data/montreal/montreal.osm.pbf";
+    utils::Logger::setLevel(utils::LogLevel::Warn);
+    std::string pbfFile = "data/montreal/downtown.osm.pbf";
     if (argc > 1) {
         pbfFile = argv[1];
     }
@@ -89,7 +91,7 @@ int main(int argc, char** argv) {
     // 2. MONTREAL (OSM IMPORT)
     std::cout << "\n--- MONTREAL (" << pbfFile << ") ---\n";
     model::RoadNetwork mtlNetwork;
-    printResult("OSM Import Full", runBenchmark(0, 1, [&]() {
+    printResult("OSM load (cache if present)", runBenchmark(0, 1, [&]() {
         smart_mobility::model::MontrealOSMLoader loader;
         mtlNetwork = loader.load(pbfFile);
     }));
@@ -99,43 +101,37 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Find valid nodes for Montreal routing
-    int mtlShortStart = mtlNetwork.getNodes().front().id;
-    int mtlShortEnd = mtlShortStart;
-    int mtlLongEnd = mtlNetwork.getNodes().back().id;
+    if (const auto targets = benchmarks::selectRouteTargets(mtlNetwork)) {
+        const auto [start, shortEnd, longEnd] = *targets;
+        std::cout << "Montreal routes: start=" << start << " short=" << shortEnd
+                  << " long=" << longEnd << "\n";
 
-    // A hacky way to find a valid route target
-    std::cout << "Finding initial route from " << mtlShortStart << " to " << mtlLongEnd << "...\n";
-    auto shortRoute = routing::Router::findRouteAStar(mtlNetwork, mtlShortStart, mtlLongEnd, routing::RoutingObjective::Fastest);
-    std::cout << "Initial route found: " << shortRoute.found << " nodes explored: " << shortRoute.nodesExplored << "\n";
-    if (shortRoute.found && shortRoute.nodeIds.size() > 5) {
-        mtlShortEnd = shortRoute.nodeIds[4]; // ~4 hops
-        mtlLongEnd = shortRoute.nodeIds.back(); // full
+        const auto measure = [&](const std::string& label, int end,
+                                 routing::RoutingAlgorithm algorithm, int warmups, int runs) {
+            const auto sample = routing::Router::findRoute(
+                mtlNetwork, start, end, algorithm, routing::RoutingObjective::Fastest);
+            std::cout << "  " << sample.nodeIds.size() - 1 << " edges, "
+                      << sample.totalCost << " m, " << sample.estimatedTravelTimeSeconds
+                      << " s, " << sample.nodesExplored << " nodes explored\n";
+            printResult(label, runBenchmark(warmups, runs, [&]() {
+                routing::Router::findRoute(mtlNetwork, start, end, algorithm,
+                                           routing::RoutingObjective::Fastest);
+            }));
+        };
+        using routing::RoutingAlgorithm;
+        measure("Mtl Dijkstra Short", shortEnd, RoutingAlgorithm::Dijkstra, 10, 100);
+        measure("Mtl A* Short", shortEnd, RoutingAlgorithm::AStar, 10, 100);
+        measure("Mtl Dijkstra Long", longEnd, RoutingAlgorithm::Dijkstra, 5, 50);
+        measure("Mtl A* Long", longEnd, RoutingAlgorithm::AStar, 5, 50);
     } else {
-        // Fallback or skip
-        std::cout << "No valid long route found! Skipping Montreal routing benchmarks.\n";
+        std::cout << "No suitable route pair. Skipping Montreal routing benchmarks.\n";
     }
-
-    printResult("Mtl Dijkstra Short (4 hops)", runBenchmark(10, 100, [&]() {
-        auto r = routing::Router::findRouteDijkstra(mtlNetwork, mtlShortStart, mtlShortEnd, routing::RoutingObjective::Fastest);
-    }));
-    
-    printResult("Mtl A* Short (4 hops)", runBenchmark(10, 100, [&]() {
-        auto r = routing::Router::findRouteAStar(mtlNetwork, mtlShortStart, mtlShortEnd, routing::RoutingObjective::Fastest);
-    }));
-    
-    printResult("Mtl Dijkstra Long", runBenchmark(5, 50, [&]() {
-        auto r = routing::Router::findRouteDijkstra(mtlNetwork, mtlShortStart, mtlLongEnd, routing::RoutingObjective::Fastest);
-    }));
-    
-    printResult("Mtl A* Long", runBenchmark(5, 50, [&]() {
-        auto r = routing::Router::findRouteAStar(mtlNetwork, mtlShortStart, mtlLongEnd, routing::RoutingObjective::Fastest);
-    }));
 
     // 3. SIMULATION
     std::cout << "\n--- SIMULATION (Generated City) ---\n";
     auto simTest = [&](int vehicles) {
-        simulation::SimulationEngine engine(genNetwork);
+        auto simulationGrid = model::GeneratedCityLoader::generate5x5Grid();
+        simulation::SimulationEngine engine(simulationGrid);
         engine.spawnVehiclesBatch(vehicles);
         printResult("Sim Update " + std::to_string(vehicles) + " veh", runBenchmark(5, 100, [&]() {
             engine.update(1.0);

@@ -1,3 +1,4 @@
+#include "../benchmarks/RouteTargets.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include "model/RoadNetwork.hpp"
 #include "routing/Router.hpp"
@@ -86,3 +87,26 @@ TEST_CASE("Edge Cases - Incidents", "[edgecases]") {
     }
 }
 
+
+TEST_CASE("Routing benchmarks require two distinct, reachable trips", "[benchmarks]") {
+    RoadNetwork network;
+    REQUIRE_FALSE(benchmarks::selectRouteTargets(network).has_value());
+
+    for (int i = 0; i < 8; ++i) network.addNode(Node{i, i * 100.0, 0.0});
+    for (int i = 1; i < 5; ++i) network.addRoad(Road{i, i + 1, 100.0, 50.0});
+    network.buildIndex();
+
+    SECTION("Disconnected endpoints and trips of at most four hops are skipped") {
+        REQUIRE_FALSE(benchmarks::selectRouteTargets(network).has_value());
+    }
+
+    SECTION("A later probe can find a valid pair when the outer nodes are isolated") {
+        network.addRoad(Road{5, 6, 100.0, 50.0});
+        network.buildIndex();
+        const auto targets = benchmarks::selectRouteTargets(network);
+        REQUIRE(targets.has_value());
+        REQUIRE(targets->start == 1);
+        REQUIRE(targets->shortEnd == 5);
+        REQUIRE(targets->longEnd == 6);
+    }
+}

@@ -1,40 +1,41 @@
-# Backend Performance Pass (MVP 7 Step 5)
+# Routing benchmark
 
-## 1. Executive Summary
+The [benchmark executable](../backend/benchmarks/benchmark_main.cpp) times Dijkstra and A* against the same pairs of intersections. Both algorithms minimize estimated travel time. The clock measures the work required to find a route, independently of the trip duration.
 
-A deep performance pass was conducted on the C++ backend using targeted measurements. By replacing `std::unordered_map` with contiguous `std::vector` lookups and optimizing the inner loops of the `SimulationEngine`, we achieved massive latency reductions without compromising geographic correctness or deterministic behavior.
+## Reproduce the run
 
-- **Routing (Dijkstra/A*)**: Small routes improved by ~20x (from ~20us to ~1us). Large routes (880k nodes) take ~400-500ms.
-- **Simulation Update**: $O(R)$ operations over 1.4 million roads were optimized to $O(V)$, reducing simulation frame times by multiple orders of magnitude for large maps.
-- **OSM Data Import**: Implemented a binary caching system that stores `.pbf.bin` alongside the OSM data. This reduces startup times significantly on subsequent loads.
+Start in the repository root. Install the [build prerequisites](../README.md#build-and-run) first.
 
-## 2. Methodology
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build --target run_benchmarks
+./build/backend/run_benchmarks data/montreal/downtown.osm.pbf
+```
 
-1. Establish reproducible benchmark suite (`backend/benchmarks/benchmark_main.cpp`).
-2. Profile baseline execution.
-3. Identify algorithmic bottlenecks (usually pointer-chasing, allocation overhead, or $O(R)$ complexity).
-4. Implement targeted fixes.
-5. Verify correctness via `ctest`.
-6. Measure "after" performance.
+The path argument is optional when starting from the repository root. With a multi-configuration Windows build, use the Release configuration and run `build/backend/Release/run_benchmarks.exe`. The [downtown extract](../data/montreal/README.md) contains 23,004 nodes and 37,521 directed road segments after import. The loader can reuse a local binary cache, so its one-time load measurement is reported separately.
 
-## 3. Bottlenecks Identified & Fixed
+## Example run on the bundled map
 
-### 3.1 Routing Graph Representation
-- **Baseline**: `RoadNetwork::getRoadMutable` used an $O(N)$ linear scan over `std::vector<Road>`. The routing algorithms heavily relied on `std::unordered_map` for `dist`, `gScore`, `closedSet`, and `prevRoad`.
-- **Optimization**: Flattened the adjacency list into a precomputed `std::vector<std::vector<const Road*>> adj`. Changed routing algorithms to use contiguous dense `std::vector` indexed by `nodeId`.
-- **Result**: Routing for short routes went from ~20-30 us to ~1 us. The lookup is now cache-friendly and $O(1)$.
+Linux x86-64, AMD EPYC 9V74, GCC 14.2, C++20 with `-O3 -DNDEBUG`. The table shows the median of a single run for each algorithm. The graph stayed fixed, with no simulated vehicles or incidents.
 
-### 3.2 SimulationEngine O(R) Loops
-- **Baseline**: `SimulationEngine::update` executed two full $O(R)$ loops over the entire road network (e.g., 1.4 million edges in Montreal) every frame to reset and update vehicle counts, taking ~1.5ms even with 0 vehicles on a large map.
-- **Optimization**: Added an `activeRoads` vector that tracks only roads currently occupied by vehicles. Replaced all $O(R)$ loops in `update`, `getCongestedRoadCount`, and `getAverageCongestionFactor` with $O(V)$ loops over `activeRoads`.
-- **Result**: Simulation updates are now bound purely by the number of vehicles $O(V)$, completing in ~160 us for 500 vehicles.
+| From → to | Edges | Dijkstra median | A* median | Nodes explored, Dijkstra / A* |
+| --- | ---: | ---: | ---: | ---: |
+| 2875 → 9877 | 4 | 5.31 µs | 6.53 µs | 23 / 21 |
+| 2875 → 20128 | 236 | 1.144 ms | 1.049 ms | 10,843 / 6,575 |
 
-### 3.3 OSM Importer Startup Time
-- **Baseline**: Parsing the Montreal PBF file took ~4-6 seconds synchronously on startup.
-- **Optimization**: Implemented a binary cache in `MontrealOSMLoader::load`. It dumps `std::vector<Node>` and `std::vector<Road>` directly to disk, loading from the `.bin` file on subsequent runs.
-- **Result**: Drastically reduced startup time on subsequent runs.
+On the 3.22 km trip, A* explored 39% fewer nodes. Both algorithms returned an estimated travel time of 237.82 seconds. On the four-edge trip, Dijkstra was faster despite visiting two extra nodes. The geographic heuristic has a cost, especially on a short search. These measurements cover two specific trips and can vary with machine load and compiler.
 
-## 4. Rejected Optimizations
-- **Custom Allocators**: Rejected. The transition to `std::vector` eliminated the allocations in the inner loop entirely.
-- **Multithreading for Routing**: Rejected. Single-threaded routing is already highly performant (e.g., sub-millisecond for short city routes), and introducing threading would complicate the `SimulationEngine`'s deterministic tick.
+## How the measurements work
 
+1. [Select trips](../backend/benchmarks/RouteTargets.hpp) by probing at most eight deterministic pairs. The first and last nodes in this extract have no directed path between them. The next pair provides a reachable trip of more than four edges. Its fourth hop supplies the short destination.
+2. Before timing, require both algorithms to find both trips and agree on travel time within one microsecond. If none of the sampled pairs qualifies, skip the four Montréal route measurements. The simulation and recommendation scenarios still run.
+3. Warm up each short search 10 times, then time 100 calls. For the longer search, use 5 warmups and 50 calls. Each timed call includes allocating the search state and reconstructing the route. Sample the number of explored nodes outside the timed loop.
+4. Use a monotonic clock and fractional milliseconds to preserve sub-microsecond samples. Sort samples and report the mean, median, minimum and maximum.
+
+## Implementation notes
+
+- The loader maps sparse OpenStreetMap identifiers to dense internal IDs. The router indexes distance and predecessor vectors by those IDs and traverses an adjacency list.
+- The simulation uses a separate generated 5 × 5 grid for each vehicle count. It tracks occupied roads to avoid resetting every road on every update. Each measurement advances the simulation, so vehicles may arrive during the run.
+- The regression cases in [test_edge_cases.cpp](../backend/tests/test_edge_cases.cpp) cover an empty network, disconnected nodes, a route that is too short and a reachable fallback pair.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.

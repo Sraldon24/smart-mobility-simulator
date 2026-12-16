@@ -1,44 +1,25 @@
 # Smart Mobility Simulator
 
-[![C++20](https://img.shields.io/badge/C++-20-blue.svg)](https://isocpp.org/)
-[![CMake](https://img.shields.io/badge/CMake-3.20+-red.svg)](https://cmake.org/)
-[![React](https://img.shields.io/badge/React-18-61DAFB.svg)](https://reactjs.org/)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey.svg)](<>)
-[![CI Status](https://github.com/TODO-ADD-USERNAME/smart-mobility-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/TODO-ADD-USERNAME/smart-mobility-simulator/actions)
+[![Linux and Windows CI](https://github.com/Sraldon24/smart-mobility-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/Sraldon24/smart-mobility-simulator/actions/workflows/ci.yml)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-235584)
+![React 19](https://img.shields.io/badge/React-19-20778d)
 
-A cross-platform C++20 smart mobility simulator featuring graph-based routing, multi-agent traffic simulation, personalized route recommendations, and real Montreal road data.
+I built a **C++20 traffic simulator** to study how congestion, road closures and routing algorithms change a trip through downtown Montréal. Pick two points in the React map, compare A* and Dijkstra, then introduce an incident and watch the vehicles reroute.
 
-The backend runs a deterministic, high-performance simulation engine that updates thousands of vehicles per second, models emergent congestion, and computes A* shortest-path routing over dynamic edge costs. The system exposes a REST API consumed by a React frontend to visualize city-scale traffic patterns in real-time.
+[Build and run](#build-and-run) · [Reproduce the benchmarks](docs/performance.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment-railway.md)
 
----
+![Route across downtown Montréal. A* explored 6,575 nodes and Dijkstra explored 10,843 on the same 3.22 km trip.](docs/assets/montreal-route.jpg)
 
-## 📸 Visualization
+On this trip, A* explored **39% fewer nodes** and matched Dijkstra’s travel time estimate. The [shorter trip](docs/performance.md) favored Dijkstra. The map shows the measured route over the [bundled street data](data/montreal/README.md). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-> **TODO:** Insert an animated GIF (`docs/assets/montreal-demo.gif`) demonstrating 500+ vehicles navigating the Montreal grid, showing real-time congestion heatmaps and dynamic rerouting around an active accident.
+## How it works
 
----
+- **Routing.** Compare A* and Dijkstra by travel time, distance or traffic. A directed graph represents intersections, road segments and one-way restrictions.
+- **Simulation.** Vehicles move along the graph, changing the congestion on the roads they occupy. The engine checks for alternative routes when conditions change.
+- **Recommendations.** Compare candidate routes against a driver’s priorities for time, distance, cost and congestion.
+- **Visualization.** A React and MapLibre interface requests road data and simulation updates from the C++ HTTP API.
 
-## ⚡ Quick Feature Overview
-
-- _*Dijkstra and A* Pathfinding:_* Extensible routing engine supporting Fastest, Shortest, and Least-Traffic objectives.
-- **Deterministic Multi-Agent Simulation:** Vehicles navigate road segments using real physics (velocity × delta-time).
-- **Emergent Congestion:** Road occupancy dynamically increases travel-time edge costs.
-- **Incident Rerouting:** Live road closures and accidents trigger automatic route re-evaluations.
-- **Real OpenStreetMap Integration:** Parses `.osm.pbf` data (Montreal) via `libosmium`, handling one-way streets, varying speed limits, and geographic Haversine distances.
-- **Personalized Recommendations:** Multi-objective scoring system to balance travel time, distance, cost, and congestion for user profiles.
-- **Cross-Platform:** Builds identically on Linux (GCC) and Windows (MSVC) through CMake and GitHub Actions.
-
----
-
-## 🎯 Why This Project Exists
-
-I built the Smart Mobility Simulator to deepen my understanding of modern C++ performance, cache locality, and graph algorithms by applying them to a tangible, visual problem domain.
-
-Instead of writing toy functions, this project demonstrates how to build a complete, cleanly decoupled software architecture. It integrates rigorous C++ backend engineering—focusing on value semantics, dense memory layouts, and algorithmic optimization—with a modern web frontend to create a measurable, interactive system.
-
----
-
-## 🏗 Architecture
+## Architecture
 
 The system is decoupled into pure data models, functional graph algorithms, and a thin HTTP API layer.
 
@@ -47,9 +28,9 @@ flowchart TD
     GCL[GeneratedCityLoader] --> RN
     MOL[MontrealOSMLoader] --> RN
 
-    subgraph Core C++ Backend
+    subgraph Core["C++ backend"]
     RN[(RoadNetwork Graph)]
-    Router[Router: A* / Dijkstra]
+    Router["A* and Dijkstra"]
     Sim[SimulationEngine]
     Rec[RecommendationEngine]
     end
@@ -67,210 +48,63 @@ flowchart TD
     API <--> React[React / MapLibre Frontend]
 ```
 
-**Key Architectural Decision:** Both the Generated City grid and the parsed Montreal OSM data are transformed into the exact same `RoadNetwork` abstraction. The routing, traffic, simulation, and recommendation engines do not know the source of the data, allowing identical testability and behavior across simple test grids and massive real-world maps.
+The same road network interface supports the synthetic 5 × 5 grid used in unit tests and the OpenStreetMap extract used for the Montréal demo. The C++ backend uses libosmium, cpp-httplib and nlohmann/json.
 
----
+## Build and run
 
-## 🛠 Tech Stack
+You need a C++20 compiler, CMake 3.20 or newer, Ninja and Node.js 22. On Ubuntu, install the native dependencies with the packages used in [CI](.github/workflows/ci.yml).
 
-| Category         | Technology                             |
-| :--------------- | :------------------------------------- |
-| **Core**         | C++20                                  |
-| **Build System** | CMake, Ninja                           |
-| **Routing**      | Custom A* and Dijkstra implementations |
-| **OSM Parsing**  | `libosmium`                            |
-| **Backend API**  | `cpp-httplib`, `nlohmann/json`         |
-| **Frontend**     | React, Vite                            |
-| **Maps**         | MapLibre GL JS                         |
-| **Testing**      | Catch2, CTest                          |
-| **CI / CD**      | GitHub Actions                         |
-
----
-
-## 🗺 Routing Engine
-
-The core `RoadNetwork` is represented as a directed graph where nodes are intersections and directed edges are drivable road segments.
-
-The `Router` implements both Dijkstra and A* pathfinding. Crucially, the _algorithm_ is decoupled from the _objective_. The objective (Shortest distance, Fastest time, Least traffic) is passed as an enum and dictates how edge costs are computed dynamically during relaxation. For A* on geographic data, the heuristic uses the Haversine formula to guarantee admissibility.
-
----
-
-## 🏙 Generated City vs. Montreal Mode
-
-**Generated City:**
-A deterministic, pure Cartesian coordinate grid. Used for rigorous algorithmic unit testing, predictable simulation benchmarks, and controlled edge-case evaluation without external dependencies.
-
-**Montreal Mode:**
-A bundled downtown OpenStreetMap extract imported using `libosmium`. Features real street topology, geographic coordinates (latitude/longitude), one-way streets, missing speed limit fallback logic, and visual rendering via MapLibre. Both modes share the underlying simulation and routing code.
-
-The interface guides you through picking two map points and finding a route. **Try a sample journey** fills both points automatically. Route, Traffic, and Insights tabs keep advanced controls out of the main workflow; playback controls stay beneath the map. On narrow screens, the map appears above the controls.
-
----
-
-## 🚦 Traffic & Incident System
-
-Vehicles occupying a road segment increase its `currentVehicleCount`. As density rises, the simulation applies a `dynamicCongestionFactor` multiplier to the road's base travel time.
-
-When incidents (Accidents or Closures) are added via the API, the edge is disabled. Moving vehicles periodically evaluate their routes; if their planned path becomes blocked or significantly congested, they execute a hot-reroute using A* to find the new optimal path from their current coordinates.
-
----
-
-## 🤖 Multi-Agent Simulation
-
-The `SimulationEngine` uses a deterministic `update(deltaTime)` tick. Vehicles possess state (Waiting, Moving, Arrived). During a tick, vehicles physically move along their assigned route segments using `distance = speed * time`. The system handles the complex boundary logic of crossing intersections seamlessly without dropping fractions of a second.
-
----
-
-## ⚖️ Personalized Recommendations
-
-Instead of providing a single route, the system evaluates multiple viable candidates (e.g., shortest, fastest, least traffic) and scores them against user profiles (e.g., "Balanced", "Cheapest").
-
-We use **Min-Max Normalization** to map disparate units (seconds, meters, congestion factor) onto a unified `[0.0, 1.0]` scale, then apply profile weights to generate a final total score (lower is better). This approach is highly transparent, explainable, and avoids the "black box" nature of ML models.
-
----
-
-## ⏱ Performance & Optimization
-
-The simulator was heavily profiled and optimized based on measured benchmarks.
-
-| Subsystem              |  Baseline | Optimized | Improvement Note                                                          |
-| :--------------------- | --------: | --------: | :------------------------------------------------------------------------ |
-| **Simulation Loop**    |   ~1.5 ms |   ~160 µs | Switched from $O(R)$ over all roads to $O(V)$ tracking only active roads. |
-| _*A* Routing (Short)_* | ~20-30 µs |     ~1 µs | Replaced `std::unordered_map` with dense $O(1)$ `std::vector` indexing.   |
-| **OSM Data Import**    |    ~4.5 s |  < 100 ms | Implemented custom binary memory caching.                                 |
-
-_Measurements taken on Linux Release build. Full details in [docs/performance.md](docs/performance.md)._
-
----
-
-## 🧪 Testing
-
-The backend is protected by a robust automated test suite utilizing Catch2 and integrated with CTest.
-Currently containing 14 test suites and over 200 assertions, the tests verify:
-
-- Graph integrity and metric consistency
-- Dijkstra and A* pathfinding correctness
-- Deterministic simulation movement
-- Emergent congestion logic
-- API JSON serialization and endpoint behavior
-
-```bash
-# Run the test suite
-ctest --test-dir build --output-on-failure
+```sh
+sudo apt-get update
+sudo apt-get install -y g++ cmake ninja-build libbz2-dev libexpat1-dev zlib1g-dev liblz4-dev libosmium2-dev
 ```
 
----
+### 1. Start the backend
 
-## 🔄 CI & Cross-Platform
-
-A GitHub Actions workflow automatically verifies that the codebase compiles cleanly and passes all tests on both **Linux (GCC)** and **Windows (MSVC)** on every push and pull request. This ensures strict adherence to cross-platform C++ standards without compiler-specific lock-in.
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- C++20 Compiler (GCC/Clang or MSVC)
-- CMake 3.20+
-- Node.js 18+
-
-### 1. Build the Backend
-
-```bash
-git clone https://github.com/TODO-ADD-USERNAME/smart-mobility-simulator.git
+```sh
+git clone https://github.com/Sraldon24/smart-mobility-simulator.git
 cd smart-mobility-simulator
-
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build --parallel
+./build/backend/smart_mobility_backend --city montreal
 ```
 
-### 2. Run the Backend
+Omit `--city montreal` to start with the generated grid. For Windows builds, see the [vcpkg setup](.github/workflows/ci.yml).
 
-```bash
-# Start with the default Generated Grid mode
-./build/backend/smart_mobility_backend
-```
+### 2. Launch the frontend
 
-### 3. Run the Frontend
+Open a second terminal in the repository root.
 
-```bash
+```sh
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Open the local URL printed by Vite, usually [localhost:5173](http://localhost:5173). Select **Try a sample journey** or choose two points on the map. The Route, Traffic and Insights tabs expose the route comparison and incident controls.
 
----
+## Tests and benchmarks
 
-## 📍 Montreal Data Setup
+Run these commands from the repository root after the build. The deployment tests start a backend, so stop any running local instance first.
 
-The repository includes a 449 KiB downtown extract, also bundled in the backend
-Docker image. Select **Montréal Downtown** in the UI, or start directly in that mode:
-
-```bash
-./build/backend/smart_mobility_backend --city montreal
+```sh
+ctest --test-dir build/backend -C Release --output-on-failure
+python3 tests/test_deployment.py build/backend/smart_mobility_backend
+./build/backend/run_benchmarks data/montreal/downtown.osm.pbf
 ```
 
-For a larger local dataset, set `OSM_PBF_PATH=/absolute/path/to/montreal.osm.pbf`.
-Full-city datasets and generated caches stay ignored. See
-[data/montreal/README.md](data/montreal/README.md) for coverage, licensing, and reproduction.
+[Catch2 tests](backend/tests) cover routing, simulation, traffic incidents, metrics, recommendations and benchmark selection. The [benchmark notes](docs/performance.md) explain the workload, timing method and example results.
 
-Deployment regressions (missing data, fresh geographic import, and switching back):
-`python3 tests/test_deployment.py build/backend/smart_mobility_backend`.
+## Map data
 
----
+The repository and backend image include a 449 KiB downtown extract. To run the server with a larger map, set `OSM_PBF_PATH` to the absolute path of a local Montréal PBF. See the [dataset notes](data/montreal/README.md) for coverage, attribution and reproduction.
 
-## 📁 Project Structure
+## Engineering notes
 
-```text
-smart-mobility-simulator/
-├── backend/
-│   ├── include/          # C++ headers (model, routing, simulation, api)
-│   ├── src/              # C++ implementation
-│   ├── tests/            # Catch2 unit test suite
-│   └── benchmarks/       # Performance measurement scripts
-├── frontend/             # React / Vite application
-├── data/                 # Ignored directory for local .pbf map data
-├── docs/                 # Architecture, performance, and learning docs
-├── .github/workflows/    # CI pipelines for Linux/Windows
-└── CMakeLists.txt        # Top-level build configuration
-```
-
----
-
-## 🔑 Key Engineering Decisions
-
-- **Value Semantics & Dense Layouts:** Overwhelmingly favored contiguous `std::vector` allocations over `std::unordered_map` or heap-allocated pointers to eliminate cache misses during A* and the simulation tick.
-- **Sparse-to-Dense ID Mapping:** OpenStreetMap 64-bit sparse IDs are immediately mapped to dense 32-bit internal array indices on load, ensuring $O(1)$ lookup times.
-- **Thin API Layer:** The `HttpServer` contains absolutely zero business logic; it acts solely as a JSON translation layer for the native C++ structs.
-- **Single-Threaded Determinism:** Multithreading the simulation tick was intentionally avoided to guarantee perfect determinism and avoid locking overhead on highly coupled, shared spatial state.
-
----
-
-## 📚 Learning & Technical Depth
-
-This project serves as a practical demonstration of several core software engineering principles:
-
-- **Modern C++:** Auto, lambdas, RAII, move semantics, and `const` correctness.
-- **Algorithmic Complexity:** Understanding the real-world difference between $O(N \log N)$ and $O(N^2)$, and how constant factors (like CPU caching) often trump Big-O notation for small $N$.
-- **Geographic Data:** Calculating Haversine distances on a spherical coordinate system.
-
-For a deeper dive into the technical takeaways and interview talking points, see:
-
-- [C++ Learning Notes](docs/cpp-learning-notes.md)
-- [Interview Walkthrough](docs/interview-walkthrough.md)
-
----
-
-## 📖 Documentation Links
-
-- [Architecture Overview](docs/architecture.md)
-- [Performance Optimization Pass](docs/performance.md)
-- [Backend Audit & Baseline](docs/backend-audit.md)
-
----
+- [Architecture and component boundaries](docs/architecture.md)
+- [Routing and simulation performance](docs/performance.md)
+- [Backend audit and baseline](docs/backend-audit.md)
+- [Railway deployment](docs/deployment-railway.md)
 
 ## 🛣 Roadmap
 
@@ -295,4 +129,4 @@ For a deeper dive into the technical takeaways and interview talking points, see
 
 ## 🤖 AI Assistance Statement
 
-AI tools were used to assist in the development of this project, primarily for scaffolding boilerplate, generating test data, and accelerating the UI scaffolding. However, the core architectural design, memory optimizations, testing strategy, cross-platform build engineering, and performance measurements are original work. The system was built as an active learning exercise to deeply understand the underlying C++ mechanics.
+I used AI tools for boilerplate, test data and UI scaffolding while learning modern C++. The architectural design, memory optimizations, testing strategy and cross-platform build are my own work. I also used AI assistance to correct the benchmark selection logic, run the updated measurements and document the results.
