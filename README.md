@@ -6,7 +6,7 @@
 
 I built a **C++20 traffic simulator** to study how congestion, road closures and routing algorithms change a trip through downtown Montréal. Pick two points in the React map, compare A* and Dijkstra, then introduce an incident and watch the vehicles reroute.
 
-[Build and run](#build-and-run) · [Reproduce the benchmarks](docs/performance.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment-railway.md)
+[Try the live simulator](https://frontend-production-cbf9.up.railway.app/) · [Build and run](#build-and-run) · [Reproduce the benchmarks](docs/performance.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment-railway.md)
 
 ![Route across downtown Montréal. A* explored 6,575 nodes and Dijkstra explored 10,843 on the same 3.22 km trip.](docs/assets/montreal-route.jpg)
 

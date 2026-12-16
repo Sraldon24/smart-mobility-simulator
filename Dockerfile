@@ -3,6 +3,7 @@ FROM ubuntu:22.04 AS builder
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     build-essential \
     cmake \
     git \
@@ -15,20 +16,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Copy only what CMake needs to resolve FetchContent before the full source copy.
-# This lets Docker cache the dependency download layer separately.
+# Keep the production build independent of local benchmarks and tests.
 COPY CMakeLists.txt ./
 COPY backend/CMakeLists.txt backend/
 COPY backend/src/ backend/src/
 COPY backend/include/ backend/include/
-COPY backend/tests/ backend/tests/
-COPY backend/benchmarks/ backend/benchmarks/
 
 # Configure and build the backend in Release mode.
 # -B _docker_build creates a fresh build directory that never collides with any
 # local build/ that might exist in the Docker context (before .dockerignore fires).
-RUN cmake -S . -B _docker_build -DCMAKE_BUILD_TYPE=Release \
-    && cmake --build _docker_build --target smart_mobility_backend -j$(nproc)
+# Bound concurrent compiler processes on memory-limited builders.
+ARG BUILD_JOBS=2
+RUN cmake -S . -B _docker_build -DCMAKE_BUILD_TYPE=Release -DSMART_MOBILITY_SERVER_ONLY=ON \
+    && cmake --build _docker_build --target smart_mobility_backend --parallel "${BUILD_JOBS}"
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM ubuntu:22.04

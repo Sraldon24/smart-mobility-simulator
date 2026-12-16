@@ -47,6 +47,12 @@ if(MSVC)
     target_compile_definitions(smart_mobility_backend PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# The server image needs neither Catch2 nor the benchmark sources.
+option(SMART_MOBILITY_SERVER_ONLY "Build only the HTTP backend" OFF)
+if(SMART_MOBILITY_SERVER_ONLY)
+    return()
+endif()
+
 enable_testing()
 
 FetchContent_Declare(
