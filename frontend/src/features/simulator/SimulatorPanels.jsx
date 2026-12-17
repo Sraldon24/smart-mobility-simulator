@@ -12,7 +12,6 @@ import RoutingControls from "../../components/routing/RoutingControls";
 import RouteSummary from "../../components/routing/RouteSummary";
 import RecommendationPanel from "../../components/recommendations/RecommendationPanel";
 import IncidentPanel from "../../components/traffic/IncidentPanel";
-import AlgorithmComparison from "../../components/AlgorithmComparison";
 import AnalyticsDashboard from "../../components/AnalyticsDashboard";
 import { API_URL } from "./api";
 
@@ -86,7 +85,10 @@ export function Sidebar({
       <div className="sidebar-body">
         {tab === "route" && (
           <>
-            <RoutingControls {...routing} busy={model.busy} />
+            <RoutingControls
+              {...routing}
+              busy={model.busy || !model.city.nodes.length}
+            />
             <RouteSummary routeResult={model.route} />
             <details className="advanced-options">
               <summary>Personalized recommendations</summary>
@@ -106,9 +108,6 @@ export function Sidebar({
                 onCandidateSelect={(route) => model.update({ route })}
               />
             </details>
-            {model.comparison && (
-              <AlgorithmComparison comparisonResults={model.comparison} />
-            )}
           </>
         )}
         {tab === "traffic" && (

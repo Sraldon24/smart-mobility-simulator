@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  GitCompareArrows,
   MapPin,
   Navigation,
   RotateCcw,
@@ -17,6 +18,7 @@ export default function RoutingControls({
   setObjective,
   onFindRoute,
   onCompare,
+  onReplay,
   selecting,
   onSelect,
   onExample,
@@ -24,6 +26,7 @@ export default function RoutingControls({
 }) {
   const ready =
     startNode !== null && destNode !== null && startNode !== destNode;
+  const empty = startNode === null && destNode === null;
   return (
     <div className="route-controls">
       <div className="section-heading">
@@ -65,6 +68,7 @@ export default function RoutingControls({
       </div>
       <button
         className="text-button"
+        disabled={busy}
         onClick={() => {
           setStartNode(null);
           setDestNode(null);
@@ -78,6 +82,7 @@ export default function RoutingControls({
       </label>
       <select
         id="route-preference"
+        disabled={busy}
         value={objective}
         onChange={(event) => setObjective(event.target.value)}
       >
@@ -93,12 +98,29 @@ export default function RoutingControls({
         {busy ? "Working…" : "Find my route"}
         <ArrowRight size={18} />
       </button>
-      {!ready && (
+      {!ready && !empty && (
         <p className="helper-text">
           {startNode === destNode && startNode !== null
             ? "Choose a different destination."
-            : "Choose a start and destination to continue."}
+            : startNode === null
+              ? "Choose a starting point."
+              : "Choose a destination."}
         </p>
+      )}
+      <button
+        className="btn compare-button"
+        disabled={busy || (!ready && !empty)}
+        onClick={onCompare}
+      >
+        <GitCompareArrows size={17} />
+        {empty
+          ? "Compare A* and Dijkstra on a sample"
+          : "Compare A* and Dijkstra"}
+      </button>
+      {onReplay && (
+        <button className="text-button" onClick={onReplay} disabled={busy}>
+          View last search replay
+        </button>
       )}
       <button className="example-button" onClick={onExample} disabled={busy}>
         <Sparkles size={16} /> Try a sample journey
@@ -110,6 +132,7 @@ export default function RoutingControls({
         </label>
         <select
           id="route-algorithm"
+          disabled={busy}
           value={algorithm}
           onChange={(event) => setAlgorithm(event.target.value)}
         >
@@ -120,6 +143,7 @@ export default function RoutingControls({
           <label>
             Start ID
             <input
+              disabled={busy}
               type="number"
               value={startNode ?? ""}
               onChange={(event) =>
@@ -132,6 +156,7 @@ export default function RoutingControls({
           <label>
             Destination ID
             <input
+              disabled={busy}
               type="number"
               value={destNode ?? ""}
               onChange={(event) =>
@@ -142,9 +167,6 @@ export default function RoutingControls({
             />
           </label>
         </div>
-        <button className="btn" disabled={!ready || busy} onClick={onCompare}>
-          Compare algorithms
-        </button>
       </details>
     </div>
   );

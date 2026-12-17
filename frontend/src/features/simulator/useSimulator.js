@@ -116,19 +116,18 @@ export function useSimulator() {
       return route;
     });
 
-  const compare = (start, end, objective) =>
+  const compare = (start, end, objective, algorithm) =>
     perform(async () => {
-      const results = await Promise.all(
-        ["dijkstra", "astar"].map((algorithm) =>
-          request(
-            `/route?${new URLSearchParams({ start, end, algorithm, objective })}`,
-          ),
-        ),
-      );
-      update({
-        comparison: { dijkstra: results[0], astar: results[1] },
-        route: results[1],
+      update({ comparison: null, route: null, recommendation: null });
+      const query = new URLSearchParams({
+        start,
+        end,
+        objective,
+        mode: state.mode,
       });
+      const pair = await request(`/route/compare?${query}`);
+      update({ comparison: pair, route: pair[algorithm] });
+      return pair;
     });
 
   const recommend = (start, end, profile) =>
@@ -165,6 +164,7 @@ export function useSimulator() {
         method,
         body: { ...body, ...(activeRoute ? { activeRoute } : {}) },
       });
+      update({ comparison: null });
       await refreshCity();
       if (result.rerouted && result.newRouteResult)
         update({

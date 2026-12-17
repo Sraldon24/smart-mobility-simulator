@@ -1,0 +1,135 @@
+.compare-button {
+  width: 100%;
+  margin: 2px 0 6px;
+  color: var(--accent-hover);
+  background: var(--accent-muted);
+  white-space: normal;
+}
+.search-replay {
+  width: min(910px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: clamp(14px, 2.6vw, 30px);
+  overscroll-behavior: contain;
+  box-shadow: 0 30px 100px #0d372940;
+  font-variant-numeric: tabular-nums;
+}
+.search-replay::backdrop {
+  background: #122c29a8;
+}
+.search-toolbar,
+.search-toolbar button,
+.search-playback,
+.search-plot header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.search-toolbar {
+  color: var(--text-secondary);
+  text-align: right;
+}
+.search-toolbar button {
+  color: var(--accent-hover);
+  padding: 8px;
+  white-space: nowrap;
+}
+.search-replay h2 {
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -0.035em;
+  margin: 15px 0 2px;
+}
+.search-replay .search-takeaway {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.search-charts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(8px, 2vw, 16px);
+  margin-top: 16px;
+}
+.search-plot {
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.search-plot header {
+  padding: 12px;
+  font-family: var(--font-mono);
+  flex-wrap: wrap;
+}
+.search-plot h3 {
+  color: var(--trace);
+  font-size: 16px;
+}
+.search-plot canvas {
+  display: block;
+  width: 100%;
+  background: #f3f6f2;
+}
+.search-plot strong {
+  display: block;
+  color: var(--trace);
+  padding: 10px 12px 0;
+  font-size: 20px;
+}
+.search-plot small,
+.search-plot p,
+.search-replay > p:not(.search-takeaway) {
+  font-size: 12px;
+  color: #50685d;
+}
+.search-plot p {
+  padding: 0 12px;
+}
+.search-playback {
+  gap: 14px;
+  margin: 18px 0 12px;
+}
+.search-playback button {
+  min-width: 93px;
+}
+.search-playback input {
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.search-playback output {
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .search-playback {
+    gap: 8px;
+  }
+  .search-plot header {
+    padding: 8px;
+    gap: 4px;
+  }
+  .search-plot small {
+    display: block;
+  }
+  .search-plot strong,
+  .search-plot p {
+    padding-inline: 8px;
+  }
+  .search-plot p {
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+  .search-playback output,
+  .search-plot header,
+  .search-toolbar {
+    font-size: 11px;
+  }
+}

@@ -86,4 +86,5 @@ jobs:
         run: |
           npm ci
           npm run lint
+          node --test
           npm run build

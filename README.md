@@ -8,6 +8,12 @@ I built a **C++20 traffic simulator** to study how congestion, road closures and
 
 [Try the live simulator](https://frontend-production-cbf9.up.railway.app/) · [Build and run](#build-and-run) · [Reproduce the benchmarks](docs/performance.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment-railway.md)
 
+### Replay a search
+
+Choose **Compare A* and Dijkstra on a sample** with both points empty, or pick your own start and destination. Press **Replay** or drag the slider. Each colored mark is an intersection that the algorithm explored. Both plots use the same scale and the dark line shows each final route. Switch to **Montréal Downtown** with empty fields to try the trip below.
+
+The [C++ server](backend/src/api/HttpServer.cpp) runs both searches under one lock via `GET /route/compare`, so traffic and closures stay fixed between searches. [The replay](frontend/src/components/AlgorithmComparison.jsx) uses recorded expansion order. The slider advances by nodes explored, independent of processor speed. For repeated timing measurements, use the [benchmark executable](docs/performance.md).
+
 ![Route across downtown Montréal. A* explored 6,575 nodes and Dijkstra explored 10,843 on the same 3.22 km trip.](docs/assets/montreal-route.jpg)
 
 On this trip, A* explored **39% fewer nodes** and matched Dijkstra’s travel time estimate. The [shorter trip](docs/performance.md) favored Dijkstra. The map shows the measured route over the [bundled street data](data/montreal/README.md). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
@@ -90,6 +96,7 @@ Run these commands from the repository root after the build. The deployment test
 ```sh
 ctest --test-dir build/backend -C Release --output-on-failure
 python3 tests/test_deployment.py build/backend/smart_mobility_backend
+(cd frontend && node --test)
 ./build/backend/run_benchmarks data/montreal/downtown.osm.pbf
 ```
 
@@ -129,4 +136,4 @@ The repository and backend image include a 449 KiB downtown extract. To run the 
 
 ## 🤖 AI Assistance Statement
 
-I used AI tools for boilerplate, test data and UI scaffolding while learning modern C++. The architectural design, memory optimizations, testing strategy and cross-platform build are my own work. I also used AI assistance to correct the benchmark selection logic, run the updated measurements and document the results.
+I used AI tools for boilerplate, test data and UI scaffolding while learning modern C++. The architectural design, memory optimizations, testing strategy and cross-platform build are my own work. I also used AI assistance to correct the benchmark selection logic, run the updated measurements and document the results. The paired search endpoint, replay interface and their tests were developed with AI assistance.

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { MousePointer2, X } from "lucide-react";
+import AlgorithmComparison from "./components/AlgorithmComparison";
 import CityMap from "./components/CityMap";
-import MontrealMap from "./components/MontrealMap";
 import { useSimulator } from "./features/simulator/useSimulator";
 import {
   AppHeader,
@@ -9,6 +9,8 @@ import {
   SimulationBar,
 } from "./features/simulator/SimulatorPanels";
 import "./App.css";
+
+const MontrealMap = lazy(() => import("./components/MontrealMap"));
 
 function nearest(nodes, lon, lat) {
   return nodes.reduce((best, node) =>
@@ -28,6 +30,7 @@ export default function App() {
   const [algorithm, setAlgorithm] = useState("astar");
   const [objective, setObjective] = useState("fastest");
   const [profile, setProfile] = useState("balanced");
+  const [showReplay, setShowReplay] = useState(false);
   const [running, setRunning] = useState(false);
   const [incidentFrom, setIncidentFrom] = useState("");
   const [incidentTo, setIncidentTo] = useState("");
@@ -52,6 +55,7 @@ export default function App() {
     }
   };
   const selectNode = (id) => {
+    if (model.busy) return;
     model.update({ route: null, comparison: null, recommendation: null });
     if (selecting === "start") {
       setStartNode(id);
@@ -77,6 +81,23 @@ export default function App() {
     setSelecting("start");
     model.findRoute(start, end, algorithm, objective);
   };
+  const compare = async () => {
+    if (!model.city.nodes.length) return;
+    setRunning(false);
+    let start = startNode;
+    let end = destNode;
+    if (start === null && end === null) {
+      // Anchor the sample to coordinates so custom extracts can remap IDs.
+      const grid = model.mode === "generated";
+      start = grid ? 0 : nearest(model.city.nodes, -73.5661665, 45.5197594);
+      end = grid ? 17 : nearest(model.city.nodes, -73.5858759, 45.4963676);
+      setStartNode(start);
+      setDestNode(end);
+      setSelecting("start");
+    }
+    if (await model.compare(start, end, objective, algorithm))
+      setShowReplay(true);
+  };
   const selection = { start: startNode, end: destNode, algorithm, objective };
   const changePoint = (setter, value) => {
     setter(value);
@@ -88,15 +109,21 @@ export default function App() {
     destNode,
     setDestNode: (value) => changePoint(setDestNode, value),
     algorithm,
-    setAlgorithm,
+    setAlgorithm: (value) => changePoint(setAlgorithm, value),
     objective,
-    setObjective,
+    setObjective: (value) => changePoint(setObjective, value),
     selecting,
     onSelect: setSelecting,
     onExample: example,
     onFindRoute: () =>
       model.findRoute(startNode, destNode, algorithm, objective),
-    onCompare: () => model.compare(startNode, destNode, objective),
+    onCompare: compare,
+    onReplay: model.comparison
+      ? () => {
+          setRunning(false);
+          setShowReplay(true);
+        }
+      : null,
   };
   const incidentProps = {
     incidents: model.incidents,
@@ -123,6 +150,13 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {showReplay && model.comparison && (
+        <AlgorithmComparison
+          pair={model.comparison}
+          city={model.city}
+          onDismiss={() => setShowReplay(false)}
+        />
+      )}
       <AppHeader model={model} onMode={onMode} />
       {(model.error || model.message) && (
         <div
@@ -171,15 +205,23 @@ export default function App() {
             </span>
           </div>
           <div className="map-container">
-            <MapComponent
-              nodes={model.city.nodes}
-              roads={model.city.roads}
-              startNode={startNode}
-              destNode={destNode}
-              routeNodeIds={model.route?.found ? model.route.nodeIds : []}
-              vehicles={model.vehicles}
-              onNodeClick={selectNode}
-            />
+            <Suspense
+              fallback={
+                <div className="map-loading" role="status">
+                  Loading Montréal…
+                </div>
+              }
+            >
+              <MapComponent
+                nodes={model.city.nodes}
+                roads={model.city.roads}
+                startNode={startNode}
+                destNode={destNode}
+                routeNodeIds={model.route?.found ? model.route.nodeIds : []}
+                vehicles={model.vehicles}
+                onNodeClick={selectNode}
+              />
+            </Suspense>
             <div className="map-instruction">
               <MousePointer2 size={16} />
               {selecting === "start"
