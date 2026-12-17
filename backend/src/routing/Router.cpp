@@ -11,9 +11,10 @@
 
 namespace routing {
 
-RouteResult Router::findRouteDijkstra(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective) {
+RouteResult Router::findRouteDijkstra(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective, std::vector<int>* expansionOrder) {
     auto startTime = std::chrono::steady_clock::now();
     std::size_t nodesExplored = 0;
+    if (expansionOrder) expansionOrder->clear();
 
     if (!network.getNodeById(startNodeId) || !network.getNodeById(destNodeId)) {
         auto endTime = std::chrono::steady_clock::now();
@@ -66,6 +67,7 @@ RouteResult Router::findRouteDijkstra(const model::RoadNetwork& network, int sta
         if (currentCost > dist[u]) continue;
 
         nodesExplored++;
+        if (expansionOrder) expansionOrder->push_back(u);
 
         if (u == destNodeId) {
             found = true;
@@ -140,9 +142,10 @@ RouteResult Router::findRouteDijkstra(const model::RoadNetwork& network, int sta
  * IMPORTANT: The heuristic must be 'admissible' (it must never overestimate 
  * the real cost). If it overestimates, A* might return a suboptimal route.
  */
-RouteResult Router::findRouteAStar(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective) {
+RouteResult Router::findRouteAStar(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective, std::vector<int>* expansionOrder) {
     auto startTime = std::chrono::steady_clock::now();
     std::size_t nodesExplored = 0;
+    if (expansionOrder) expansionOrder->clear();
 
     const model::Node* startNode = network.getNodeById(startNodeId);
     const model::Node* destNode = network.getNodeById(destNodeId);
@@ -230,6 +233,7 @@ RouteResult Router::findRouteAStar(const model::RoadNetwork& network, int startN
         closedSet[u] = true;
         
         nodesExplored++;
+        if (expansionOrder) expansionOrder->push_back(u);
 
         if (u == destNodeId) {
             found = true;

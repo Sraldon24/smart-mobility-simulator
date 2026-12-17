@@ -8,6 +8,7 @@
 #include "metrics/MetricsCollector.hpp"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#include <charconv>
 #include <iostream>
 #include <mutex>
 
@@ -121,88 +122,89 @@ void HttpServer::listen(const char* host, int port) {
         }
     });
 
-    svr.Get("/route", [&](const httplib::Request& req, httplib::Response& res) {
+    // Both algorithms see the same city, closures and traffic. The normal
+    // /route response does not pay for tracing or transfer any extra arrays.
+    const auto routeHandler = [&](const httplib::Request& req, httplib::Response& res) {
         std::lock_guard<std::mutex> lock(stateMutex);
         set_cors_headers(res);
-        
+        const bool compare = req.path == "/route/compare";
+        const auto fail = [&](int status, const char* code, const char* message) {
+            res.status = status;
+            res.set_content(json{{"error", {{"code", code}, {"message", message}}}}.dump(), "application/json");
+        };
         if (!req.has_param("start") || !req.has_param("end")) {
-            res.status = 400;
-            json err = {{"error", {{"code", "BAD_REQUEST"}, {"message", "Missing 'start' or 'end' parameter"}}}};
-            res.set_content(err.dump(), "application/json");
-            return;
+            return fail(400, "BAD_REQUEST", "Missing 'start' or 'end' parameter");
+        }
+        const auto parseId = [](const std::string& value, int& id) {
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, id);
+            return parsed.ec == std::errc{} && parsed.ptr == end;
+        };
+        int start, end;
+        if (!parseId(req.get_param_value("start"), start) || !parseId(req.get_param_value("end"), end)) {
+            return fail(400, "BAD_REQUEST", "Invalid parameter format");
+        }
+        const auto algorithm = req.has_param("algorithm") ? req.get_param_value("algorithm") : "dijkstra";
+        if (algorithm != "dijkstra" && algorithm != "astar") {
+            return fail(400, "BAD_REQUEST", "invalid routing algorithm");
+        }
+        const auto objective = req.has_param("objective") ? req.get_param_value("objective") : "shortest";
+        routing::RoutingObjective obj;
+        if (objective == "shortest") obj = routing::RoutingObjective::Shortest;
+        else if (objective == "fastest") obj = routing::RoutingObjective::Fastest;
+        else if (objective == "least_traffic") obj = routing::RoutingObjective::LeastTraffic;
+        else return fail(400, "BAD_REQUEST", "invalid routing objective");
+
+        const std::string mode = network.getCoordinateSystem() == model::CoordinateSystem::Geographic
+            ? "montreal" : "generated";
+        if (compare && req.has_param("mode") && req.get_param_value("mode") != mode) {
+            return fail(409, "MAP_CHANGED", "The active map changed. Reload the map and choose your points again.");
+        }
+        if (compare && start == end) {
+            return fail(400, "BAD_REQUEST", "Choose two different intersections.");
         }
 
-        try {
-            int start = std::stoi(req.get_param_value("start"));
-            int end = std::stoi(req.get_param_value("end"));
-
-            std::string algoStr = "dijkstra";
-            if (req.has_param("algorithm")) {
-                algoStr = req.get_param_value("algorithm");
-            }
-
-            std::string objStr = "shortest";
-            if (req.has_param("objective")) {
-                objStr = req.get_param_value("objective");
-            }
-
-            routing::RoutingAlgorithm algo;
-            if (algoStr == "dijkstra") {
-                algo = routing::RoutingAlgorithm::Dijkstra;
-            } else if (algoStr == "astar") {
-                algo = routing::RoutingAlgorithm::AStar;
-            } else {
-                res.status = 400;
-                json err = {{"error", {{"code", "BAD_REQUEST"}, {"message", "invalid routing algorithm"}}}};
-                res.set_content(err.dump(), "application/json");
-                return;
-            }
-
-            routing::RoutingObjective obj;
-            if (objStr == "shortest") {
-                obj = routing::RoutingObjective::Shortest;
-            } else if (objStr == "fastest") {
-                obj = routing::RoutingObjective::Fastest;
-            } else if (objStr == "least_traffic") {
-                obj = routing::RoutingObjective::LeastTraffic;
-            } else {
-                res.status = 400;
-                json err = {{"error", {{"code", "BAD_REQUEST"}, {"message", "invalid routing objective"}}}};
-                res.set_content(err.dump(), "application/json");
-                return;
-            }
-
-            auto result = routing::Router::findRoute(network, start, end, algo, obj);
-            
+        const auto run = [&](const std::string& name) {
+            std::vector<int> order;
+            if (compare) order.reserve(network.getNodes().size());
+            auto* trace = compare ? &order : nullptr;
+            auto result = name == "astar"
+                ? routing::Router::findRouteAStar(network, start, end, obj, trace)
+                : routing::Router::findRouteDijkstra(network, start, end, obj, trace);
+            json j = {{"found", result.found}, {"algorithm", name}, {"objective", objective},
+                      {"start", start}, {"end", end}, {"nodesExplored", result.nodesExplored},
+                      {"runtimeMicroseconds", result.runtimeMicroseconds}};
             if (result.found) {
-                metrics::MetricsCollector::getInstance().recordRouteResult(algoStr, result);
-            }
-            
-            json j;
-            j["found"] = result.found;
-            j["algorithm"] = algoStr;
-            j["objective"] = objStr;
-            j["start"] = start;
-            j["end"] = end;
-            j["nodesExplored"] = result.nodesExplored;
-            j["runtimeMicroseconds"] = result.runtimeMicroseconds;
-            
-            if (result.found) {
+                metrics::MetricsCollector::getInstance().recordRouteResult(name, result);
                 j["nodeIds"] = result.nodeIds;
                 j["totalDistanceMeters"] = result.totalCost;
                 j["estimatedTravelTimeSeconds"] = result.estimatedTravelTimeSeconds;
+                if (compare) j["expansionOrder"] = order;
             } else {
                 j["error"] = "Route not found or invalid node ID";
-                res.status = 404;
             }
-
-            res.set_content(j.dump(), "application/json");
-        } catch (const std::exception& e) {
-            res.status = 400;
-            json err = {{"error", {{"code", "BAD_REQUEST"}, {"message", "Invalid parameter format"}}}};
-            res.set_content(err.dump(), "application/json");
+            return j;
+        };
+        if (!compare) {
+            const auto route = run(algorithm);
+            if (!route.at("found").get<bool>()) res.status = 404;
+            res.set_content(route.dump(), "application/json");
+            return;
         }
-    });
+
+        json pair;
+        pair["dijkstra"] = run("dijkstra");
+        pair["astar"] = run("astar");
+        if (!pair["astar"].at("found").get<bool>() || !pair["dijkstra"].at("found").get<bool>()) {
+            return fail(404, "NO_ROUTE", "No connected route. Choose different points or check road closures.");
+        }
+        pair["mode"] = mode;
+        pair["simulationTimeSeconds"] = engine.getSimulationTimeSeconds();
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(pair.dump(), "application/json");
+    };
+    svr.Get("/route", routeHandler);
+    svr.Get("/route/compare", routeHandler);
 
     svr.Get("/metrics", [&](const httplib::Request& req, httplib::Response& res) {
         std::lock_guard<std::mutex> lock(stateMutex);

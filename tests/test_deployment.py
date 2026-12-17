@@ -65,6 +65,46 @@ class DeploymentTests(unittest.TestCase):
         with urlopen(request, timeout=30) as response:
             return json.load(response)
 
+    def check_trace(self, route, start, end):
+        self.assertTrue(route["found"])
+        trace = route["expansionOrder"]
+        self.assertEqual(len(trace), route["nodesExplored"])
+        self.assertEqual(len(set(trace)), len(trace))
+        self.assertEqual((trace[0], trace[-1]), (start, end))
+        self.assertTrue(set(route["nodeIds"]).issubset(trace))
+
+    def test_compare_records_search_order_and_preserves_single_route(self):
+        for objective in ("fastest", "shortest", "least_traffic"):
+            query = f"start=0&end=17&objective={objective}"
+            pair = self.request(f"/route/compare?{query}&mode=generated")
+            self.assertEqual(pair["simulationTimeSeconds"], 0)
+            self.assertEqual(pair["mode"], "generated")
+            for name in ("dijkstra", "astar"):
+                self.check_trace(pair[name], 0, 17)
+                single = self.request(f"/route?{query}&algorithm={name}")
+                self.assertNotIn("expansionOrder", single)
+                for key in ("nodeIds", "algorithm", "objective", "nodesExplored",
+                            "totalDistanceMeters", "estimatedTravelTimeSeconds"):
+                    self.assertEqual(pair[name][key], single[key])
+        self.request("/simulation/vehicles/batch", {"count": 10})
+        self.request("/simulation/step", {"deltaTimeSeconds": 1})
+        live = self.request("/route/compare?start=0&end=17&objective=fastest")
+        self.assertEqual(live["simulationTimeSeconds"], 1)
+        self.assertAlmostEqual(live["dijkstra"]["estimatedTravelTimeSeconds"],
+                               live["astar"]["estimatedTravelTimeSeconds"])
+
+    def test_compare_reports_errors_and_stale_maps(self):
+        for query, status in [
+            ("start=2", 400), ("start=1&end=2z", 400), ("start=0&end=0", 400),
+            ("start=0&end=24&objective=unknown", 400), ("start=0&end=1000", 404),
+            ("start=0&end=24&mode=montreal", 409),
+        ]:
+            with self.subTest(query=query), self.assertRaises(HTTPError) as error:
+                self.request(f"/route/compare?{query}")
+            with error.exception as response:
+                self.assertEqual(response.code, status)
+                self.assertTrue(json.load(response)["error"]["message"])
+
     def test_missing_montreal_preserves_generated_city(self):
         before = self.request("/city")
         self.assertEqual(len(before["nodes"]), 25)
@@ -86,6 +126,12 @@ class DeploymentTests(unittest.TestCase):
         self.assertTrue(
             all(-74 < n["lon"] < -73 and 45 < n["lat"] < 46 for n in city["nodes"])
         )
+        snapshot = self.request("/route/compare?start=2875&end=20128&mode=montreal&objective=fastest")
+        for name in ("astar", "dijkstra"):
+            self.check_trace(snapshot[name], 2875, 20128)
+        self.assertAlmostEqual(snapshot["dijkstra"]["estimatedTravelTimeSeconds"],
+                               snapshot["astar"]["estimatedTravelTimeSeconds"])
+        self.assertLess(snapshot["astar"]["nodesExplored"], snapshot["dijkstra"]["nodesExplored"])
         road = city["roads"][0]
         route = self.request(f"/route?start={road['from']}&end={road['to']}")
         self.assertTrue(route["found"])

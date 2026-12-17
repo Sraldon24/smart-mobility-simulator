@@ -43,8 +43,9 @@ class Router {
 public:
     static RouteResult findRoute(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingAlgorithm algorithm, RoutingObjective objective);
     
-    static RouteResult findRouteDijkstra(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective);
-    static RouteResult findRouteAStar(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective);
+    // When requested, record settled nodes in processing order. The caller owns the trace.
+    static RouteResult findRouteDijkstra(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective, std::vector<int>* expansionOrder = nullptr);
+    static RouteResult findRouteAStar(const model::RoadNetwork& network, int startNodeId, int destNodeId, RoutingObjective objective, std::vector<int>* expansionOrder = nullptr);
 };
 
 } // namespace routing
