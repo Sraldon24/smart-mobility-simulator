@@ -5,6 +5,55 @@
   background: var(--accent-muted);
   white-space: normal;
 }
+.algorithm-guide {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+.algorithm-guide summary {
+  cursor: pointer;
+  color: var(--accent-hover);
+  font-weight: 600;
+  padding: 4px 0;
+}
+.algorithm-guide > div {
+  margin-top: 6px;
+  border-radius: 10px;
+  background: #f5f7f4;
+  padding: 12px;
+  display: grid;
+  gap: 9px;
+}
+.algorithm-guide p {
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+.algorithm-guide table {
+  width: 100%;
+  max-width: 450px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.algorithm-guide :is(th, td) {
+  text-align: right;
+  padding: 5px 3px;
+  border-bottom: 1px solid #d4ded7;
+}
+.algorithm-guide th:first-child {
+  text-align: left;
+}
+.algorithm-guide td {
+  white-space: nowrap;
+}
+.algorithm-guide .astar-pick {
+  font-weight: 700;
+  color: var(--accent-hover);
+}
+.algorithm-guide .dijkstra-pick {
+  font-weight: 700;
+  color: #394ea2;
+}
 .search-replay {
   width: min(910px, 96vw);
   max-width: none;
@@ -13,7 +62,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 20px;
-  padding: clamp(14px, 2.6vw, 30px);
+  padding: clamp(14px, 2vw, 24px);
   overscroll-behavior: contain;
   box-shadow: 0 30px 100px #0d372940;
   font-variant-numeric: tabular-nums;
@@ -43,7 +92,7 @@
 .search-replay h2 {
   font-size: clamp(22px, 3vw, 30px);
   letter-spacing: -0.035em;
-  margin: 15px 0 2px;
+  margin: 10px 0 2px;
 }
 .search-replay .search-takeaway {
   font-size: 15px;
@@ -53,10 +102,14 @@
 .search-charts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: clamp(8px, 2vw, 16px);
-  margin-top: 16px;
+  column-gap: clamp(8px, 2vw, 16px);
+  margin-top: 10px;
 }
 .search-plot {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  align-items: start;
   min-width: 0;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -64,7 +117,7 @@
   padding-bottom: 12px;
 }
 .search-plot header {
-  padding: 12px;
+  padding: 10px 12px 4px;
   font-family: var(--font-mono);
   flex-wrap: wrap;
 }
@@ -92,6 +145,12 @@
 .search-plot p {
   padding: 0 12px;
 }
+.search-plot .search-rule {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
 .search-playback {
   gap: 14px;
   margin: 18px 0 12px;
@@ -113,7 +172,7 @@
     gap: 8px;
   }
   .search-plot header {
-    padding: 8px;
+    padding: 8px 8px 4px;
     gap: 4px;
   }
   .search-plot small {
@@ -122,6 +181,9 @@
   .search-plot strong,
   .search-plot p {
     padding-inline: 8px;
+  }
+  .search-plot .search-rule {
+    font-size: 12px;
   }
   .search-plot p {
     margin-top: 6px;

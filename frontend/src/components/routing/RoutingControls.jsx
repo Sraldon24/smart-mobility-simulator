@@ -6,6 +6,7 @@ import {
   RotateCcw,
   Sparkles,
 } from "lucide-react";
+import AlgorithmGuide from "./AlgorithmGuide";
 
 export default function RoutingControls({
   startNode,
@@ -122,6 +123,7 @@ export default function RoutingControls({
           View last search replay
         </button>
       )}
+      <AlgorithmGuide />
       <button className="example-button" onClick={onExample} disabled={busy}>
         <Sparkles size={16} /> Try a sample journey
       </button>

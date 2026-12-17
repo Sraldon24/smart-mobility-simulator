@@ -46,5 +46,27 @@ export function searchSummary(pair) {
   return `${a < d ? "A*" : "Dijkstra"} explored ${percent} fewer intersections on this trip.`;
 }
 
+// Count route choices separately from search effort. Two equally fast paths
+// can use different streets, and rounding the displayed travel time can hide a gap.
+export function routeOutcome({ astar, dijkstra }) {
+  const sameStreets =
+    astar.nodeIds.length === dijkstra.nodeIds.length &&
+    astar.nodeIds.every((id, i) => id === dijkstra.nodeIds[i]);
+  const sameTime =
+    Math.abs(
+      astar.estimatedTravelTimeSeconds - dijkstra.estimatedTravelTimeSeconds,
+    ) < 1e-6;
+  const sameLength =
+    Math.abs(astar.totalDistanceMeters - dijkstra.totalDistanceMeters) < 1e-6;
+  if (sameStreets && sameTime && sameLength)
+    return "Both found the same route.";
+  if (sameTime)
+    return sameStreets
+      ? "Both trips take the same time."
+      : "They chose different streets with the same drive time.";
+  if (sameLength) return "Both routes cover the same distance.";
+  return "They found different routes.";
+}
+
 export const runtime = (us) =>
   us === 0 ? "<1 µs" : us >= 1000 ? `${(us / 1000).toFixed(2)} ms` : `${us} µs`;

@@ -2,9 +2,47 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   projectSearches,
+  routeOutcome,
   runtime,
   searchSummary,
 } from "../src/features/simulator/searchReplay.js";
+
+test("the explanation distinguishes identical routes from equally fast alternatives", () => {
+  const astar = {
+    nodeIds: [0, 5, 6],
+    estimatedTravelTimeSeconds: 14.4,
+    totalDistanceMeters: 200,
+  };
+  const dijkstra = { ...astar, nodeIds: [0, 1, 6] };
+  assert.match(routeOutcome({ astar, dijkstra: { ...astar } }), /same route/);
+  assert.match(
+    routeOutcome({ astar, dijkstra }),
+    /different streets with the same drive time/,
+  );
+  const longer = { ...dijkstra, nodeIds: [...astar.nodeIds, 7] };
+  assert.doesNotMatch(routeOutcome({ astar, dijkstra: longer }), /same route/);
+});
+
+test("rounded display values never imply an exact tie", () => {
+  const astar = {
+    nodeIds: [0, 1],
+    estimatedTravelTimeSeconds: 36,
+    totalDistanceMeters: 500,
+  };
+  const dijkstra = {
+    ...astar,
+    nodeIds: [0, 2, 1],
+    estimatedTravelTimeSeconds: 36.01,
+  };
+  assert.match(routeOutcome({ astar, dijkstra }), /same distance/);
+  assert.match(
+    routeOutcome({
+      astar,
+      dijkstra: { ...dijkstra, totalDistanceMeters: 501 },
+    }),
+    /different routes/,
+  );
+});
 
 test("a tie and sub-microsecond times never imply a speed advantage", () => {
   const pair = {

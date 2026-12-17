@@ -2,17 +2,37 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Pause, Play, RotateCcw } from "lucide-react";
 import {
   projectSearches,
+  routeOutcome,
   runtime,
   searchSummary,
 } from "../features/simulator/searchReplay";
+import AlgorithmGuide from "./routing/AlgorithmGuide";
 import "./searchReplay.css";
 
 const WIDTH = 800;
 const HEIGHT = 500;
 const objectives = {
-  fastest: "Fastest",
-  shortest: "Shortest",
-  least_traffic: "Least traffic",
+  fastest: {
+    label: "Fastest",
+    astar:
+      "Adds the time so far to a guess for the time left. It checks the lowest total first.",
+    dijkstra:
+      "Checks the places you can reach soonest from the start, in any direction.",
+  },
+  shortest: {
+    label: "Shortest",
+    astar:
+      "Adds the distance so far to the straight-line distance left. It checks the lowest total first.",
+    dijkstra:
+      "Checks the places closest to the start by road, in any direction.",
+  },
+  least_traffic: {
+    label: "Least traffic",
+    astar:
+      "Counts busy roads as longer, then adds the straight-line distance left to reach the finish.",
+    dijkstra:
+      "Counts busy roads as longer and checks the shortest paths from the start first.",
+  },
 };
 
 // Cache the static road network once per snapshot, shared by both panels.
@@ -37,7 +57,7 @@ function drawRoads(city, points, grid) {
   return layer;
 }
 
-function SearchPlot({ name, result, color, step, drawing }) {
+function SearchPlot({ name, result, color, step, drawing, explanation }) {
   const chart = useRef(null);
   const count = Math.min(step, result.nodesExplored);
   useEffect(() => {
@@ -96,8 +116,9 @@ function SearchPlot({ name, result, color, step, drawing }) {
     >
       <header>
         <h3>{name}</h3>
-        <span>{runtime(result.runtimeMicroseconds)}</span>
+        <span>Search {runtime(result.runtimeMicroseconds)}</span>
       </header>
+      <p className="search-rule">{explanation}</p>
       <canvas
         ref={chart}
         width={WIDTH}
@@ -122,6 +143,8 @@ export default function AlgorithmComparison({ pair, city, onDismiss }) {
   const [step, setStep] = useState(total);
   const [wantsPlayback, setPlaying] = useState(false);
   const playing = wantsPlayback && step < total;
+  const objective = objectives[pair.astar.objective];
+  const outcome = useMemo(() => routeOutcome(pair), [pair]);
   const drawing = useMemo(() => {
     const grid = pair.mode === "generated";
     const points = projectSearches(city, pair, WIDTH, HEIGHT);
@@ -161,14 +184,18 @@ export default function AlgorithmComparison({ pair, city, onDismiss }) {
         </button>
         <span>
           {pair.mode === "generated" ? "Practice grid" : "Montréal"} ·{" "}
-          {objectives[pair.astar.objective]}
+          {objective.label}
         </span>
       </div>
       <h2 id="replay-title">A* vs. Dijkstra</h2>
-      <p className="search-takeaway">{searchSummary(pair)}</p>
+      <p className="search-takeaway">
+        {searchSummary(pair)} {outcome}
+      </p>
+      <AlgorithmGuide inReplay />
       <div className="search-charts">
         <SearchPlot
           name="A*"
+          explanation={objective.astar}
           result={pair.astar}
           color="#087f68"
           step={step}
@@ -176,6 +203,7 @@ export default function AlgorithmComparison({ pair, city, onDismiss }) {
         />
         <SearchPlot
           name="Dijkstra"
+          explanation={objective.dijkstra}
           result={pair.dijkstra}
           color="#4c61b7"
           step={step}
@@ -215,13 +243,14 @@ export default function AlgorithmComparison({ pair, city, onDismiss }) {
         </output>
       </div>
       <p>
-        Each step explores one intersection. The dark line shows the route once
-        a search finishes.
+        The dots show intersections the map checked. The dark line shows where
+        you’d drive. Checking fewer places can save the computer work even when
+        your drive takes just as long.
       </p>
       <p>
         Point {pair.astar.start} → {pair.astar.end} · Same traffic at{" "}
-        {pair.simulationTimeSeconds.toFixed(1)} s. Times above each plot measure
-        a single search. Replay speed is illustrative.
+        {pair.simulationTimeSeconds.toFixed(1)} s. The replay slows the search
+        down so you can follow it.
         {pair.mode === "montreal" && (
           <>
             {" "}

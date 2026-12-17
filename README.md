@@ -8,6 +8,23 @@ I built a **C++20 traffic simulator** to study how congestion, road closures and
 
 [Try the live simulator](https://frontend-production-cbf9.up.railway.app/) · [Build and run](#build-and-run) · [Reproduce the benchmarks](docs/performance.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment-railway.md)
 
+## How do A* and Dijkstra choose a route?
+
+Imagine you’re trying to get home quickly. Your map has two streets it could check next.
+
+| Street | Time to reach it | Estimated time left | Estimated trip home |
+|---|---:|---:|---:|
+| Oak | **2 min** | 9 min | 11 min |
+| Park | 4 min | 3 min | **7 min** |
+
+**Dijkstra checks Oak first.** It looks at the time from the start to each street. Oak is only 2 minutes away.
+
+**A\* (A-star) checks Park first.** It also estimates how much of the trip is left. Park takes longer to reach, but the whole trip looks quicker at 4 + 3 = 7 minutes.
+
+Checking a street doesn’t mean you’ll drive down it. Both searches can still find the same way home. In the replay, the dots show where the computer looked. The dark line shows where you’d drive.
+
+Try the **practice grid** with the default settings. A\* checks 10 intersections and Dijkstra checks 17. They choose different streets, yet either drive takes 36 seconds. A smaller search can save the computer work without changing your travel time.
+
 ### Replay a search
 
 Choose **Compare A* and Dijkstra on a sample** with both points empty, or pick your own start and destination. Press **Replay** or drag the slider. Each colored mark is an intersection that the algorithm explored. Both plots use the same scale and the dark line shows each final route. Switch to **Montréal Downtown** with empty fields to try the trip below.
